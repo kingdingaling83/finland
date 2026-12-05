@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: live-data
   cancel-in-progress: false
@@ -13,13 +14,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Trip over? Switch this job off from 12 January 2027
+        id: over
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%Y%m%d)" -ge 20261205 ]; then
+            echo "The trip is over, switching this job off"
+            gh workflow disable update-live.yml --repo "$GITHUB_REPOSITORY" || true
+            echo "stop=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.over.outputs.stop != '1'
+        uses: actions/checkout@v4
+      - if: steps.over.outputs.stop != '1'
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pillow tzdata
-      - run: python scripts/update_live.py live
+      - if: steps.over.outputs.stop != '1'
+        run: pip install pillow tzdata
+      - if: steps.over.outputs.stop != '1'
+        run: python scripts/update_live.py live
       - name: Commit if anything changed
+        if: steps.over.outputs.stop != '1'
         run: |
           git config user.name "trip-bot"
           git config user.email "trip-bot@users.noreply.github.com"
