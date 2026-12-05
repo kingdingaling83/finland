@@ -19,7 +19,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(date -u +%Y%m%d)" -ge 20261205 ]; then
+          if [ "$(date -u +%Y%m%d)" -ge 20270112 ]; then
             echo "The trip is over, switching this job off"
             gh workflow disable update-live.yml --repo "$GITHUB_REPOSITORY" || true
             echo "stop=1" >> "$GITHUB_OUTPUT"
