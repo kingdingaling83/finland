@@ -9,16 +9,21 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CORE).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, { cache: 'reload' }))))).then(() => self.skipWaiting()));
 });
 
+// fetch the Explore photos quietly in the background so they show offline too. Never holds up the page:
+// if the browser stops the helper part way through, the next visit carries on where it left off
+let warming = false;
+function warm() {
+  if (warming) return; warming = true;
+  caches.open(PHOTOS).then(async c => { for (const u of PHOTO_LIST) { try { if (!(await c.match(u))) await c.add(u) } catch (err) {} } }).catch(() => {}).finally(() => { warming = false });
+}
+
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keep = [CORE, PHOTOS, FONTS];
     for (const k of await caches.keys()) if (k.startsWith('lapland-') && !keep.includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
-  // fetch the Explore photos in the background so they show offline too
-  e.waitUntil(caches.open(PHOTOS).then(async c => {
-    for (const u of PHOTO_LIST) { try { if (!(await c.match(u))) await c.add(u) } catch (err) {} }
-  }));
+  setTimeout(warm, 4000);
 });
 
 const timeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); p.then(v => { clearTimeout(t); res(v) }, e => { clearTimeout(t); rej(e) }) });
@@ -42,7 +47,7 @@ self.addEventListener('fetch', e => {
   const scope = new URL(self.registration.scope);
   if (url.origin === scope.origin && url.pathname.startsWith(scope.pathname)) {
     const rel = url.pathname.slice(scope.pathname.length);
-    if (req.mode === 'navigate' || rel === '' || rel === 'index.html') { e.respondWith(fresh(req, './', 4000)); return }
+    if (req.mode === 'navigate' || rel === '' || rel === 'index.html') { e.respondWith(fresh(req, './', 4000)); setTimeout(warm, 6000); return }
     if (rel.startsWith('x/')) {
       e.respondWith(caches.open(PHOTOS).then(async c => (await c.match(rel)) || fetch(req).then(r => { if (r.ok) c.put(rel, r.clone()); return r })));
       return;
