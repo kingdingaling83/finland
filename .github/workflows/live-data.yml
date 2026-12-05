@@ -18,7 +18,7 @@ jobs:
         run: |
           if [ "$(date -u +%Y%m%d)" -ge 20270112 ]; then
             echo "The trip is over, switching this job off"
-            gh workflow disable update-live.yml --repo "$GITHUB_REPOSITORY" || true
+            gh workflow disable live-data.yml --repo "$GITHUB_REPOSITORY" || true
             echo "stop=1" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.over.outputs.stop != '1'
