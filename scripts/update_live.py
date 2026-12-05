@@ -7,7 +7,7 @@ now = datetime.datetime.now(datetime.timezone.utc)
 def get(url):
     r = subprocess.run(['curl', '-s', '-f', '-m', '25', url], capture_output=True)
     return r.stdout if r.returncode == 0 else None
-data = {'updated': now.astimezone(LON).strftime('%a %-d %b, %H:%M') + ' UK time'}
+data = {'updated': now.astimezone(LON).strftime('%a %-d %b, %H:%M') + ' UK time', 'ts': now.strftime('%Y-%m-%dT%H:%M:%SZ')}
 # 1. cam stills (Levi Ski Resort YouTube live streams)
 IDS = ['X7tdyNFpp1g','LwihxyJ4V20','eXDCi75TjM8','gehi4YiVYdY','89vRm9bb9_c','jQrqWYe5Cn4','hWN0iCg8pDY','ucfAqkh8c50','Wr9b5aYA4mI']
 ok = 0
@@ -27,26 +27,22 @@ if x:
         d, cm = rows[-1]
         week = [v for t, v in rows if t <= (datetime.date.fromisoformat(d) - datetime.timedelta(days=7)).isoformat()]
         data['snow'] = {'cm': round(cm), 'prev': round(week[-1]) if week else None, 'date': datetime.date.fromisoformat(d).strftime('%-d %b')}
-# 3. aurora outlook, NOAA 3-day Kp forecast, evening & night in Levi (15:00 to 24:00 UTC = 17:00 to 02:00 Levi time)
-x = get('https://services.swpc.noaa.gov/text/3-day-forecast.txt')
+# 3. aurora outlook, NOAA planetary Kp forecast (the same feed the page can read directly), evening & night in Levi
+#    3-hour slots starting 15:00 to 21:00 UTC = 17:00 to 02:00 Levi time
+x = get('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json')
 if x:
-    t = x.decode()
-    m = re.search(r'NOAA Kp index breakdown (\w{3}) (\d\d)-\w{3} \d\d (\d{4})\s*\n\s*(\w{3} \d\d)\s+(\w{3} \d\d)\s+(\w{3} \d\d)', t)
-    if m:
-        days = [m.group(4), m.group(5), m.group(6)]; yr = int(m.group(3))
-        mx = [0.0, 0.0, 0.0]; g = ['', '', '']
-        for row in re.findall(r'^(\d\d)-(\d\d)UT\s+(.*)$', t, re.M):
-            if int(row[0]) < 15: continue
-            vals = re.findall(r'([\d.]+)\s*(\(G\d\))?', row[2])[:3]
-            for k, (val, gl) in enumerate(vals):
-                if float(val) > mx[k]: mx[k] = float(val)
-                if gl: g[k] = gl.strip('()')
-        nights = []
-        for k, dd in enumerate(days):
-            dt = datetime.datetime.strptime('%s %d' % (dd, yr), '%b %d %Y')
-            if dt.date() > (now + datetime.timedelta(days=10)).date(): dt = dt.replace(year=yr - 1)
-            nights.append({'d': dt.strftime('%a %-d %b'), 'kp': round(mx[k], 1), 'g': g[k]})
-        data['aurora'] = {'nights': nights}
+    try:
+        today = now.strftime('%Y-%m-%d'); by = {}
+        for e in json.loads(x):
+            t = str(e.get('time_tag', '')); day, h = t[:10], int(t[11:13] or 0)
+            if day < today or h < 15 or e.get('kp') is None: continue
+            o = by.setdefault(day, {'kp': 0.0, 'g': ''}); k = float(e['kp'])
+            if k > o['kp']: o['kp'] = k
+            if e.get('noaa_scale'): o['g'] = str(e['noaa_scale'])
+        nights = [{'d': datetime.date.fromisoformat(d).strftime('%a %-d %b'), 'kp': round(by[d]['kp'], 1), 'g': by[d]['g']} for d in sorted(by)[:3]]
+        if nights: data['aurora'] = {'nights': nights}
+    except Exception as e:
+        print('aurora skipped', e)
 # 4. cloud cover over Levi, FMI Harmonie forecast, evening 18:00 to 24:00 Levi time
 x = get('https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::forecast::harmonie::surface::point::simple&latlon=67.8050,24.8090&parameters=TotalCloudCover&timestep=60')
 if x:
