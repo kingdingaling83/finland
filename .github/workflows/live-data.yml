@@ -31,11 +31,14 @@ jobs:
         run: pip install pillow tzdata
       - if: steps.over.outputs.stop != '1'
         run: python scripts/update_live.py live
+      - name: Collect the trip page's scrambled "opened" notes
+        if: steps.over.outputs.stop != '1'
+        run: python scripts/collect_opens.py || true
       - name: Commit if anything changed
         if: steps.over.outputs.stop != '1'
         run: |
           git config user.name "trip-bot"
           git config user.email "trip-bot@users.noreply.github.com"
-          git add live
+          git add live opens
           git diff --cached --quiet || git commit -m "Live data update"
           git push || echo "Push skipped, a newer update got there first"
