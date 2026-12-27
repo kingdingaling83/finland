@@ -1,0 +1,46 @@
+name: Update live data
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Switch this job off after the end date
+        id: over
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%Y%m%d)" -ge 20270112 ]; then
+            echo "Past the end date, switching this job off"
+            gh workflow disable live-data.yml --repo "$GITHUB_REPOSITORY" || true
+            echo "stop=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.over.outputs.stop != '1'
+        uses: actions/checkout@v4
+      - if: steps.over.outputs.stop != '1'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.over.outputs.stop != '1'
+        run: pip install pillow tzdata
+      - if: steps.over.outputs.stop != '1'
+        run: python scripts/update_live.py live
+      - name: Collect opened notes
+        if: steps.over.outputs.stop != '1'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python scripts/collect_opens.py || true
+      - name: Commit if anything changed
+        if: steps.over.outputs.stop != '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live opens
+          git diff --cached --quiet || git commit -m "Update"
+          git push || echo "Push skipped, a newer update got there first"
